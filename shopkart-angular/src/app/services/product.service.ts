@@ -1,15 +1,20 @@
 
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, shareReplay, tap } from 'rxjs';
 import { Product } from '../models/product.model';
+import { environment } from '../../environments/environment';
 
 @Injectable({
   providedIn: 'root'
 })
 export class ProductService {
+
   private readonly http = inject(HttpClient);
-  private readonly apiUrl = 'https://shopkart-3-fbca.onrender.com/api/products';
+
+  private readonly apiUrl = `${environment.apiUrl}/products`;
+
+  private productsCache$: Observable<Product[]> | null = null;
 
   private getAuthHeaders(): HttpHeaders {
     const savedUser = localStorage.getItem('shopkart-user');
@@ -31,7 +36,19 @@ export class ProductService {
   }
 
   getAll(): Observable<Product[]> {
-    return this.http.get<Product[]>(this.apiUrl);
+
+    if (!this.productsCache$) {
+      this.productsCache$ = this.http
+        .get<Product[]>(this.apiUrl)
+        .pipe(
+          shareReplay({
+            bufferSize: 1,
+            refCount: true
+          })
+        );
+    }
+
+    return this.productsCache$;
   }
 
   getById(id: number): Observable<Product> {
@@ -43,6 +60,8 @@ export class ProductService {
       this.apiUrl,
       product,
       { headers: this.getAuthHeaders() }
+    ).pipe(
+      tap(() => this.invalidateProductsCache())
     );
   }
 
@@ -51,6 +70,8 @@ export class ProductService {
       `${this.apiUrl}/${id}`,
       product,
       { headers: this.getAuthHeaders() }
+    ).pipe(
+      tap(() => this.invalidateProductsCache())
     );
   }
 
@@ -58,6 +79,12 @@ export class ProductService {
     return this.http.delete<void>(
       `${this.apiUrl}/${id}`,
       { headers: this.getAuthHeaders() }
+    ).pipe(
+      tap(() => this.invalidateProductsCache())
     );
+  }
+
+  private invalidateProductsCache(): void {
+    this.productsCache$ = null;
   }
 }

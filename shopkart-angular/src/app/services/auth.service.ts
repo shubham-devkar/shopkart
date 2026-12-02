@@ -2,6 +2,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, tap } from 'rxjs';
+import { environment } from '../../environments/environment';
 
 export interface AuthUser {
   token: string;
@@ -12,10 +13,6 @@ export interface AuthUser {
   message: string;
 }
 
-export interface ApiMessage {
-  message: string;
-}
-
 @Injectable({
   providedIn: 'root'
 })
@@ -23,8 +20,7 @@ export class AuthService {
 
   private http = inject(HttpClient);
 
-  // Existing production API URL
-  private api = 'https://shopkart-3-fbca.onrender.com/api/auth';
+  private api = `${environment.apiUrl}/auth`;
 
   get currentUser(): AuthUser | null {
     try {
@@ -43,54 +39,28 @@ export class AuthService {
     return !!this.currentUser?.token;
   }
 
-  // STEP 1: Send registration OTP
-  sendRegistrationOtp(
+  // DIRECT REGISTRATION - NO OTP
+  register(
     name: string,
     email: string,
-    password: string
-  ): Observable<ApiMessage> {
-
-    return this.http.post<ApiMessage>(
-      `${this.api}/register/send-otp`,
-      {
-        name,
-        email,
-        password
-      }
-    );
-  }
-
-  // STEP 2: Verify OTP and create account
-  verifyRegistrationOtp(
-    email: string,
-    otp: string
+    password: string,
+    confirmPassword: string
   ): Observable<AuthUser> {
 
     return this.http.post<AuthUser>(
-      `${this.api}/register/verify-otp`,
+      `${this.api}/register`,
       {
+        name,
         email,
-        otp
+        password,
+        confirmPassword
       }
     ).pipe(
       tap(user => this.save(user))
     );
   }
 
-  // STEP 3: Resend OTP
-  resendRegistrationOtp(
-    email: string
-  ): Observable<ApiMessage> {
-
-    return this.http.post<ApiMessage>(
-      `${this.api}/register/resend-otp`,
-      {
-        email
-      }
-    );
-  }
-
-  // EXISTING LOGIN API - unchanged
+  // LOGIN
   login(
     email: string,
     password: string

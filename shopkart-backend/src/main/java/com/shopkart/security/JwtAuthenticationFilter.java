@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Date;
 import java.util.List;
 
 @Component
@@ -38,40 +39,29 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
 
-        String uri = request.getRequestURI();
-        String method = request.getMethod();
         String header = request.getHeader("Authorization");
 
-        log.info("========== JWT DIAGNOSTIC ==========");
-        log.info("REQUEST: {} {}", method, uri);
-        log.info("AUTHORIZATION HEADER PRESENT: {}", header != null);
-        log.info("BEARER TOKEN PRESENT: {}",
-                header != null && header.startsWith("Bearer "));
-
+        // Public requests do not need JWT validation.
         if (header == null || !header.startsWith("Bearer ")) {
-            log.warn("JWT MISSING - request has no Bearer token");
             filterChain.doFilter(request, response);
-            log.info("RESPONSE STATUS: {}", response.getStatus());
             return;
         }
 
         String token = header.substring(7);
 
         try {
+            // Parse and verify the JWT only once.
             Claims claims = jwtService.extractAllClaims(token);
 
             String email = claims.getSubject();
             String role = claims.get("role", String.class);
 
-            log.info("JWT SUBJECT PRESENT: {}", email != null);
-            log.info("JWT ROLE: {}", role);
-            log.info("JWT EXPIRATION: {}", claims.getExpiration());
-
             boolean valid = email != null
+                    && !email.isBlank()
                     && role != null
-                    && jwtService.isTokenValid(token, email);
-
-            log.info("JWT VALID: {}", valid);
+                    && !role.isBlank()
+                    && claims.getExpiration() != null
+                    && claims.getExpiration().after(new Date());
 
             if (valid &&
                     SecurityContextHolder.getContext().getAuthentication() == null) {
@@ -80,7 +70,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         ? role
                         : "ROLE_" + role;
 
-                var authentication =
+                UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(
                                 email,
                                 null,
@@ -89,25 +79,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
                 SecurityContextHolder.getContext()
                         .setAuthentication(authentication);
-
-                log.info("AUTHENTICATION CREATED");
-                log.info("GRANTED AUTHORITY: {}", authority);
-
-            } else {
-                log.warn("AUTHENTICATION NOT CREATED");
             }
 
         } catch (JwtException | IllegalArgumentException ex) {
-            log.error("JWT VALIDATION FAILED: {}", ex.getClass().getSimpleName());
+            log.debug("JWT validation failed: {}", ex.getClass().getSimpleName());
             SecurityContextHolder.clearContext();
         }
 
-        log.info("SECURITY AUTHENTICATED: {}",
-                SecurityContextHolder.getContext().getAuthentication() != null);
-
         filterChain.doFilter(request, response);
-
-        log.info("RESPONSE STATUS: {}", response.getStatus());
-        log.info("========== END JWT DIAGNOSTIC ==========");
     }
 }

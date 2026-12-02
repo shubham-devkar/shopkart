@@ -1,3 +1,4 @@
+
 package com.shopkart.service;
 
 import com.shopkart.entity.OrderItem;
@@ -20,16 +21,27 @@ public class EmailService {
 
     private final RestClient restClient = RestClient.create();
 
-    @Value("${mailjet.api-key}")
+    @Value("${mailjet.api-key:}")
     private String apiKey;
 
-    @Value("${mailjet.secret-key}")
+    @Value("${mailjet.secret-key:}")
     private String secretKey;
 
-    @Value("${mailjet.from-email}")
+    @Value("${mailjet.from-email:}")
     private String fromEmail;
 
     public void sendOrderConfirmation(ShopOrder order) {
+
+        if (apiKey == null || apiKey.isBlank()
+                || secretKey == null || secretKey.isBlank()
+                || fromEmail == null || fromEmail.isBlank()) {
+
+            log.warn(
+                    "Mailjet credentials are missing. Skipping order confirmation email for order ID: {}",
+                    order.getId()
+            );
+            return;
+        }
 
         StringBuilder body = new StringBuilder();
 
